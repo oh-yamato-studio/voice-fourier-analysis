@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="声エネルギー">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.json">
+  <title>声エネルギー・リフレクション｜オリジナル音声フーリエ解析セッションツール</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <h1 class="brand-title">声エネルギー・リフレクション</h1>
+          <p class="brand-subtitle">いまの声のバランスを可視化し、「これからどうしたいか」を一緒に考える対話ツール</p>
+        </div>
+      </div>
+
+      <div class="header-actions no-print">
+        <button id="btnDemoLoad" class="btn btn-soft" title="マイクがなくてもすぐ試せる3つのサンプル波形を読み込みます">
+          サンプルを試す
+        </button>
+        <button id="btnOpenHistory" class="btn btn-soft">
+          履歴・保存 <span id="historyCount" class="pill-count">0</span>
+        </button>
+        <button id="btnOpenRules" class="btn btn-soft">
+          色の意味づけ編集
+        </button>
+        <button id="btnPrint" class="btn btn-outline">
+          A4印刷 / PDF
+        </button>
+      </div>
+    </header>
+
+    <!-- セッション基本情報バー -->
+    <section class="session-meta card">
+      <div class="meta-field">
+        <label for="clientName">お名前・ニックネーム</label>
+        <input id="clientName" type="text" placeholder="例：Aさん（空欄でもOK）" maxlength="40">
+      </div>
+      <div class="meta-field">
+        <label for="sessionTheme">今回のテーマ</label>
+        <input id="sessionTheme" type="text" placeholder="例：これからの働き方／人間関係の整理" maxlength="80">
+      </div>
+      <div class="meta-field meta-date">
+        <label for="sessionDate">セッション日</label>
+        <input id="sessionDate" type="date">
+      </div>
+      <div class="meta-privacy">
+        <span class="privacy-dot"></span>
+        <span>音声はこの端末内でのみ解析され、外部に送信されません</span>
+      </div>
+    </section>
+
+    <!-- 録音＆ファイル読込スタジオ -->
+    <section class="studio-card card no-print">
+      <div class="studio-top">
+        <div>
+          <h2 class="section-title">1. 声を録音する・読み込む</h2>
+          <p class="section-desc">
+            まずはリラックスして <strong>10秒ほど</strong> 話すか、「あー」と声を出して録音します。いくつか撮ってから、下のリストでセッションに使う波形を選べます。
+          </p>
+        </div>
+
+        <div class="slot-target-picker">
+          <span class="picker-label">録音後のセット先：</span>
+          <div class="segmented" id="targetSlotGroup">
+            <button type="button" class="seg-btn active" data-slot="normal">① いつもの私</button>
+            <button type="button" class="seg-btn" data-slot="stress">② ストレス時</button>
+            <button type="button" class="seg-btn" data-slot="after">③ 対話後</button>
+            <button type="button" class="seg-btn" data-slot="none">候補へ保存</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-controls">
+        <div class="rec-controls">
+          <button id="btnRecord" class="btn btn-primary btn-lg">
+            <span class="rec-icon"></span>
+            <span id="recordBtnLabel">10秒録音スタート</span>
+          </button>
+          <button id="btnRecordFree" class="btn btn-soft">自由時間録音</button>
+          <button id="btnStopRecord" class="btn btn-danger hidden">録音停止</button>
+
+          <label class="btn btn-outline file-label">
+            音声ファイル読込
+            <input id="audioFileInput" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.webm" hidden>
+          </label>
+        </div>
+
+        <div class="rec-options">
+          <label class="inline-option">
+            <span>表示基準</span>
+            <select id="sensitivitySelect" title="グラフの伸びやすさを調整します">
+              <option value="standard" selected>標準（バランス重視）</option>
+              <option value="contrast">差を見やすく（強調）</option>
+              <option value="gentle">ゆったり（緩やか）</option>
+            </select>
+          </label>
+          <label class="inline-option">
+            <span>帯域</span>
+            <select id="bandSelect" title="全体の音域か、低・中・高の帯域別かを選べます">
+              <option value="all" selected>全体統合（シンプル）</option>
+              <option value="low">土台帯（低音域）</option>
+              <option value="mid">日常帯（中音域）</option>
+              <option value="high">表現帯（高音域）</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="live-monitor">
+        <canvas id="liveWaveCanvas" width="900" height="72"></canvas>
+        <div class="live-status">
+          <span id="studioStatus">待機中：マイク許可で10秒録音、または「音声ファイル読込」「サンプルを試す」から開始できます</span>
+          <span id="recordTimer" class="timer">00:00 / 00:10</span>
+        </div>
+      </div>
+
+      <!-- 録音テイク一覧（旧ソフトの複数波形から選ぶ体験を改良） -->
+      <div class="takes-panel">
+        <div class="takes-header">
+          <h3 class="mini-title">撮れた波形リスト（<span id="takesCount">0</span>件）</h3>
+          <p class="mini-desc">カードのボタンから、①いつもの私／②ストレス時／③対話後 に割り当てられます。</p>
+        </div>
+        <div id="takesList" class="takes-list">
+          <div class="takes-empty">まだ波形がありません。録音するか、右上の「サンプルを試す」を押してみてください。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ビュー切替ツールバー -->
+    <section class="view-toolbar card no-print">
+      <div class="toolbar-group">
+        <span class="toolbar-label">表示モード</span>
+        <div class="segmented" id="layoutModeGroup">
+          <button type="button" class="seg-btn active" data-layout="single">1つを詳しく</button>
+          <button type="button" class="seg-btn" data-layout="compare2">2つを並べて比較</button>
+          <button type="button" class="seg-btn" data-layout="compare3">3つ並列（セッション）</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group">
+        <span class="toolbar-label">グラフ形式</span>
+        <div class="segmented" id="chartStyleGroup">
+          <button type="button" class="seg-btn active" data-style="bar">棒グラフ＋チャクラ図</button>
+          <button type="button" class="seg-btn" data-style="radial">参考：淡色円グラフ</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group" id="singleSlotSelector">
+        <span class="toolbar-label">表示中</span>
+        <div class="segmented" id="activeSlotGroup">
+          <button type="button" class="seg-btn active" data-active="normal">① いつもの私</button>
+          <button type="button" class="seg-btn" data-active="stress">② ストレス時</button>
+          <button type="button" class="seg-btn" data-active="after">③ 対話後</button>
+        </div>
+      </div>
+
+      <div class="toolbar-group hidden" id="compare2Selector">
+        <span class="toolbar-label">比較する2つ</span>
+        <select id="compareLeftSelect">
+          <option value="normal" selected>① いつもの私</option>
+          <option value="stress">② ストレス時</option>
+          <option value="after">③ 対話後</option>
+        </select>
+        <span>vs</span>
+        <select id="compareRightSelect">
+          <option value="normal">① いつもの私</option>
+          <option value="stress" selected>② ストレス時</option>
+          <option value="after">③ 対話後</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 拡張機能スイッチバー（依頼者向け基本機能とは別枠） -->
+    <section id="extraSwitchBar" class="card extra-switch-bar no-print"></section>
+
+    <!-- メイン解析結果エリア -->
+    <main id="resultsContainer" class="results-area"></main>
+
+    <!-- 拡張機能セクション群（ONにした機能のみ表示） -->
+    <div id="extraSections"></div>
+
+    <!-- 2点間の差分チャート（比較モード時のみ表示） -->
+    <section id="diffSection" class="card diff-section hidden">
+      <div class="section-head-row">
+        <div>
+          <h2 class="section-title">変化の見える化（差分グラフ）</h2>
+          <p id="diffSubtitle" class="section-desc"></p>
+        </div>
+      </div>
+      <div id="diffChart" class="diff-chart"></div>
+      <div id="diffSummary" class="diff-summary"></div>
+    </section>
+
+    <!-- セッションメモ -->
+    <section class="card memo-section">
+      <div class="section-head-row">
+        <div>
+          <h2 class="section-title">セッション対話メモ・これからやってみたいこと</h2>
+          <p class="section-desc">波形から見えた「気づき」や「お休み中の色」について、ご本人の言葉でメモを残せます。</p>
+        </div>
+        <button id="btnSaveSession" class="btn btn-primary no-print">このセッションを履歴に保存</button>
+      </div>
+      <textarea id="sessionMemo" rows="4" placeholder="例：ストレス時に「表現・伝える（スカイブルー）」「受容・調和（セージグリーン）」がお休みになっていた。まず今週は、断るのが難しいお願いに対して一晩考えてから返事することから試してみる。"></textarea>
+    </section>
+
+    <!-- 解釈基準・計算方法（透明性パネル：誰が見ても同じ基準になる仕組み） -->
+    <section class="card transparency-section">
+      <details>
+        <summary class="transparency-summary">
+          解析・解釈の基準（誰が見ても同じ読み方になるルール）
+        </summary>
+        <div class="transparency-body">
+          <div class="rule-grid">
+            <div class="rule-box">
+              <h3>1. 音声解析（FFT）の仕組み</h3>
+              <p>
+                録音された音声から無音区間を自動で取り除き、Hann窓を適用した高速フーリエ変換（FFT）で周波数スペクトルを算出します。
+                各周波数を <strong>A4 = 440Hz</strong> 基準の12半音階（C〜B）へオクターブごとに集約し、全12色のエネルギー構成比（合計100%）として正規化します。
+              </p>
+            </div>
+            <div class="rule-box">
+              <h3>2. 「優位な色」「お休み中の色」の抽出基準</h3>
+              <p>
+                平均値（<strong>8.3%</strong>）を基準に、割合が高い上位3色を <strong>「今よく働いている色（強み）」</strong>、割合が低い下位3色を <strong>「今はお休み中の色（伸びしろ）」</strong> として自動抽出します。
+                点数や優劣ではなく、いまのエネルギー配分の傾向を見るためのものです。
+              </p>
+            </div>
+            <div class="rule-box">
+              <h3>3. ストレス時の読み解きルール</h3>
+              <p>
+                「② ストレスを感じる時」は特に、下位3色を「足りない色」として責めるのではなく、<strong>「いま力を使わずに守っている／少しお休みしているエネルギー」</strong>として扱い、
+                自動表示される問いかけカードを使いながら「なぜ出ていないんだろう？」「どうしたら動き出しそう？」を一緒に探ります。
+              </p>
+            </div>
+          </div>
+          <p class="disclaimer">
+            ※ 本ツールは自己理解・対話・コミュニケーション支援を目的とした可視化ツールであり、医療・心理診断や未来予測を行うものではありません。チャクラ対応は身体感覚をイメージするための目安です。
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <footer class="app-footer">
+      声エネルギー・リフレクション（完全ローカル処理・ブラウザ完結プロトタイプ）
+    </footer>
+  </div>
+
+  <!-- モーダル：色の意味づけ編集 -->
+  <div id="rulesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rulesModalTitle">
+    <div class="modal-backdrop" data-close="rulesModal"></div>
+    <div class="modal-panel modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="rulesModalTitle">色の意味づけ・問いかけの編集</h2>
+          <p class="modal-desc">12色の色味・呼び名・解説文・問いかけ質問を自由にカスタマイズできます（このブラウザに自動保存）。</p>
+        </div>
+        <button class="icon-close" data-close="rulesModal" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-toolbar">
+        <button id="btnExportRules" class="btn btn-soft">設定をJSON書出</button>
+        <label class="btn btn-soft file-label">
+          JSON読込
+          <input id="importRulesInput" type="file" accept=".json,application/json" hidden>
+        </label>
+        <button id="btnResetRules" class="btn btn-outline">初期設定に戻す</button>
+      </div>
+      <div id="rulesEditorList" class="rules-editor-list"></div>
+      <div class="modal-footer">
+        <button class="btn btn-soft" data-close="rulesModal">キャンセル</button>
+        <button id="btnSaveRules" class="btn btn-primary">変更を保存して画面に反映</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル：履歴管理 -->
+  <div id="historyModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-backdrop" data-close="historyModal"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="historyModalTitle">保存済みセッション履歴</h2>
+          <p class="modal-desc">ブラウザ内に保存した過去の結果を呼び出して確認・比較できます。</p>
+        </div>
+        <button class="icon-close" data-close="historyModal" aria-label="閉じる">×</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+      <div class="modal-footer">
+        <button id="btnExportHistory" class="btn btn-soft">全履歴をJSON書出</button>
+        <button class="btn btn-primary" data-close="historyModal">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="data/interpretations.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/audio-engine.js"></script>
+  <script src="js/metrics.js"></script>
+  <script src="js/visualizers.js"></script>
+  <script src="js/session-extras.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

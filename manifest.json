@@ -1,0 +1,10 @@
+{
+  "name": "声エネルギー・リフレクション",
+  "short_name": "声エネルギー",
+  "description": "いまの声のバランスを12色とチャクラ目安で可視化し、これからどうしたいかを一緒に考える対話ツール",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f7f6f2",
+  "theme_color": "#f7f6f2",
+  "lang": "ja"
+}
